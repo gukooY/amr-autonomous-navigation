@@ -1,0 +1,87 @@
+# ================================================================
+# Laser Scan Filter Chain (ROS2)
+#
+# 노드 이름이 scan_to_scan_filter_chain 이어야 파라미터가 매칭됨.
+# launch에서 name='scan_to_scan_filter_chain' 으로 띄울 것.
+#
+# 적용 순서: filter1 → filter2 → ... → filter6
+#   filter1     : 거리 컷 (0.36m 안쪽 / 25m 바깥 무시)
+#   filter2~5   : 사각지대 4곳 차단 (LaserScanAngularBoundsFilterInPlace)
+#                 - 로봇 본체 기둥/구조물이 라이다를 가리는 영역
+#                 - 12시(전방)에서 시계 방향 기준:
+#                     filter2: 38°~52°   (전방 우측)
+#                     filter3: 127°~145° (후방 우측)
+#                     filter4: 215°~233° (후방 좌측)
+#                     filter5: 308°~322° (전방 좌측)
+#   filter6     : 단발성 노이즈 제거 (RadiusOutlier)
+#
+# ※ ROS LaserScan 각도 규약:
+#     0 = +x(전방, 12시), 반시계방향(좌측)이 양수
+#     CW 각도 θ_cw → ROS 각도 = -θ_cw  (필요시 +2π 정규화)
+#
+# ※ LaserScanAngularBoundsFilterInPlace는
+#   [lower_angle, upper_angle] **안쪽**을 NaN으로 무효화 (= 차단).
+#   lower_angle < upper_angle 이어야 함.
+# ================================================================
+scan_to_scan_filter_chain:
+  ros__parameters:
+    filter1:
+      name: range_filter
+      type: laser_filters/LaserScanRangeFilter
+      params:
+        use_message_range_limits: false
+        lower_threshold: 0.36
+        upper_threshold: 25.0
+        # lower_replacement_value: .inf
+        # upper_replacement_value: .inf
+        lower_replacement_value: 10.0
+        upper_replacement_value: 10.0
+
+    # 전방 우측 사각지대 (CW 38°~52°)
+    filter2:
+      name: blind_front_right
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params:
+        lower_angle: -0.9076    # -52°
+        upper_angle: -0.6632    # -38°
+        lower_replacement_value: 10.0
+        upper_replacement_value: 10.0
+
+    # 후방 우측 사각지대 (CW 127°~145°)
+    filter3:
+      name: blind_rear_right
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params:
+        lower_angle: -2.5307    # -145°
+        upper_angle: -2.2166    # -127°
+        lower_replacement_value: 10.0
+        upper_replacement_value: 10.0
+
+    # 후방 좌측 사각지대 (CW 215°~233°)
+    filter4:
+      name: blind_rear_left
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params:
+        lower_angle:  2.2166    # +127°
+        upper_angle:  2.5307    # +145°
+        lower_replacement_value: 10.0
+        upper_replacement_value: 10.0
+        
+    # 전방 좌측 사각지대 (CW 308°~322°)
+    filter5:
+      name: blind_front_left
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params:
+        lower_angle:  0.6632    # +38°
+        upper_angle:  0.9076    # +52°
+        lower_replacement_value: 10.0
+        upper_replacement_value: 10.0
+
+    filter6:
+      name: speckle_filter
+      type: laser_filters/LaserScanSpeckleFilter
+      params:
+        filter_type: 1          # 0=Distance, 1=RadiusOutlier
+        max_range: 25.0
+        max_range_difference: 0.1
+        filter_window: 3
